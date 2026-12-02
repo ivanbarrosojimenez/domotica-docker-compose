@@ -54,7 +54,7 @@ services:
       - target: ${MULARR_PORT:-8940}
         published: ${MULARR_PORT:-8940}
         protocol: tcp
-        mode: host
+        mode: ingress
 
     healthcheck:
       test:
