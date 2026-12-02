@@ -11,6 +11,11 @@ services:
       - ${DOCKER_PATH_PERSISTENT}/baikal/config:/var/www/baikal/config
       - ${DOCKER_PATH_PERSISTENT}/baikal/data:/var/www/baikal/Specific
 
+    ports:
+      - target: 80
+        published: 8800
+        protocol: tcp
+        mode: ingress
     networks:
       - infra_net
 
