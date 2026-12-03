@@ -1,0 +1,87 @@
+version: "3.8"
+
+services:
+  vaultwarden:
+    image: vaultwarden/server:latest
+
+    volumes:
+      - ${DOCKER_PATH_PERSISTENT}/vaultwarden/data:/data
+
+    environment:
+      TZ: ${DOCKER_TZ}
+      DOMAIN: https://${VAULTWARDEN_HOST}
+      ROCKET_PORT: ${VAULTWARDEN_INTERNAL_PORT:-80}
+      SIGNUPS_ALLOWED: "${VAULTWARDEN_SIGNUPS_ALLOWED:-false}"
+      INVITATIONS_ALLOWED: "${VAULTWARDEN_INVITATIONS_ALLOWED:-false}"
+      SHOW_PASSWORD_HINT: "false"
+      WEB_VAULT_ENABLED: "true"
+      LOG_LEVEL: ${VAULTWARDEN_LOG_LEVEL:-info}
+
+    networks:
+      - infra_net
+
+    healthcheck:
+      test: ["CMD", "/healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+    deploy:
+      mode: replicated
+      replicas: 1
+
+      placement:
+        constraints:
+          - node.hostname == ${NODE_HOSTNAME}
+
+      restart_policy:
+        condition: any
+        delay: 10s
+        window: 120s
+
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+        failure_action: rollback
+        monitor: 120s
+
+      rollback_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+
+      resources:
+        reservations:
+          cpus: "${VAULTWARDEN_RES_CPU:-0.10}"
+          memory: ${VAULTWARDEN_RES_MEM:-128M}
+        limits:
+          cpus: "${VAULTWARDEN_LIM_CPU:-1.00}"
+          memory: ${VAULTWARDEN_LIM_MEM:-512M}
+
+      labels:
+        - "com.centurylinklabs.watchtower.scope=swarm"
+
+        - "traefik.enable=true"
+        - "traefik.swarm.network=infra_net"
+
+        - "traefik.http.routers.${STACK_KEY}-http.rule=Host(`${VAULTWARDEN_HOST}`)"
+        - "traefik.http.routers.${STACK_KEY}-http.entrypoints=http"
+        - "traefik.http.routers.${STACK_KEY}-http.middlewares=redirect-to-https@file"
+        - "traefik.http.routers.${STACK_KEY}-http.service=noop@internal"
+
+        - "traefik.http.routers.${STACK_KEY}-https.rule=Host(`${VAULTWARDEN_HOST}`)"
+        - "traefik.http.routers.${STACK_KEY}-https.entrypoints=https"
+        - "traefik.http.routers.${STACK_KEY}-https.tls.certresolver=step"
+        - "traefik.http.routers.${STACK_KEY}-https.middlewares=${STACK_KEY}-headers"
+        - "traefik.http.routers.${STACK_KEY}-https.service=${STACK_KEY}-svc"
+
+        - "traefik.http.middlewares.${STACK_KEY}-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
+        - "traefik.http.middlewares.${STACK_KEY}-headers.headers.customrequestheaders.X-Forwarded-Host=${VAULTWARDEN_HOST}"
+
+        - "traefik.http.services.${STACK_KEY}-svc.loadbalancer.server.port=${VAULTWARDEN_INTERNAL_PORT:-80}"
+
+networks:
+  infra_net:
+    external: true
